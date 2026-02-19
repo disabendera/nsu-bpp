@@ -26,7 +26,8 @@ static void mat_mul_local_ring(int N,
                                const vector<int>& displs,
                                int rank,
                                int size,
-                               MPI_Comm comm)
+                               MPI_Comm comm,
+							   int tag_base)
 {
     y_local.assign(local_n, 0.0);
 
@@ -61,10 +62,10 @@ static void mat_mul_local_ring(int N,
         int recv_n = counts[next_owner];
 
         x_recv.assign(recv_n, 0.0);
-
+		int tag = tag_base + step;
         MPI_Sendrecv(
-            x_block.data(), col_n,  MPI_DOUBLE, send_to,   100,
-            x_recv.data(),  recv_n, MPI_DOUBLE, recv_from, 100,
+            x_block.data(), col_n,  MPI_DOUBLE, send_to,   tag,
+            x_recv.data(),  recv_n, MPI_DOUBLE, recv_from, tag,
             comm, MPI_STATUS_IGNORE
         );
 
@@ -112,7 +113,7 @@ int main(int argc, char** argv) {
 
     for (iter = 0; iter < maxIter; ++iter) {
         mat_mul_local_ring(N, x_local, Ax_local, row_start, local_n,
-                           counts, displs, rank, size, MPI_COMM_WORLD);
+                           counts, displs, rank, size, MPI_COMM_WORLD, 1000);
 
         y_local.resize(local_n);
         for (int li = 0; li < local_n; ++li) {
@@ -130,7 +131,7 @@ int main(int argc, char** argv) {
         if (rel < eps) break;
 
         mat_mul_local_ring(N, y_local, Ay_local, row_start, local_n,
-                           counts, displs, rank, size, MPI_COMM_WORLD);
+                           counts, displs, rank, size, MPI_COMM_WORLD, 2000);
 
         double num_local = 0.0;
         double den_local = 0.0;
@@ -141,11 +142,14 @@ int main(int argc, char** argv) {
             den_local += ayv * ayv;
         }
 
-        double num = 0.0, den = 0.0;
-        MPI_Allreduce(&num_local, &num, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-        MPI_Allreduce(&den_local, &den, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+        double buf_local[2]  = { num_local, den_local };
+		double buf_global[2] = { 0.0, 0.0 };
 
-        double tau = num / den;
+		MPI_Allreduce(buf_local, buf_global, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+
+		double num = buf_global[0];
+		double den = buf_global[1];
+		double tau = num / den;
 
         for (int li = 0; li < local_n; ++li) {
             x_local[li] -= tau * y_local[li];
