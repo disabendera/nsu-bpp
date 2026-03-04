@@ -26,7 +26,9 @@ int main() {
 
     double bNormSq = 0.0;
     #pragma omp parallel for reduction(+:bNormSq) schedule(static)
-    for (int i = 0; i < N; ++i) bNormSq += b[i] * b[i];
+    for (int i = 0; i < N; ++i) {
+        bNormSq += b[i] * b[i];
+    }
     const double bNorm = sqrt(bNormSq);
 
     vector<double> Ax(N), y(N), Ay(N);
@@ -37,30 +39,24 @@ int main() {
     int iter = 0;
     double rel = 0.0;
 
-    double sumx = 0.0;
-    double sumy = 0.0;
     double yNormSq = 0.0;
     double num = 0.0;
     double den = 0.0;
     double tau = 0.0;
+    int stop = 0;
 
-    #pragma omp parallel default(none) shared(x,b,Ax,y,Ay,iter,rel,cout,sumx,sumy,yNormSq,num,den,tau) firstprivate(N,eps,maxIter,bNorm)
+    #pragma omp parallel default(none) \
+        shared(x,b,Ax,y,Ay,iter,rel,cout,yNormSq,num,den,tau,stop) \
+        firstprivate(N,eps,maxIter,bNorm)
     {
         for (int k = 0; k < maxIter; ++k) {
-            #pragma omp single
-            {
-                sumx = 0.0;
-            }
-            #pragma omp barrier
-
-            #pragma omp for reduction(+:sumx) schedule(static)
-            for (int i = 0; i < N; ++i) {
-                sumx += x[i];
-            }
-
             #pragma omp for schedule(static)
             for (int i = 0; i < N; ++i) {
-                Ax[i] = sumx + x[i];
+                double s = 0.0;
+                for (int j = 0; j < N; ++j) {
+                    s += A_ij(i, j) * x[j];
+                }
+                Ax[i] = s;
             }
 
             #pragma omp for schedule(static)
@@ -83,25 +79,18 @@ int main() {
             {
                 rel = sqrt(yNormSq) / bNorm;
                 iter = k;
-            }
-
-            #pragma omp barrier
-            if (rel < eps) break;
-
-            #pragma omp single
-            {
-                sumy = 0.0;
+                stop = (rel < eps) ? 1 : 0;
             }
             #pragma omp barrier
-
-            #pragma omp for reduction(+:sumy) schedule(static)
-            for (int i = 0; i < N; ++i) {
-                sumy += y[i];
-            }
+            if (stop) break;
 
             #pragma omp for schedule(static)
             for (int i = 0; i < N; ++i) {
-                Ay[i] = sumy + y[i];
+                double s = 0.0;
+                for (int j = 0; j < N; ++j) {
+                    s += A_ij(i, j) * y[j];
+                }
+                Ay[i] = s;
             }
 
             #pragma omp single
@@ -121,7 +110,6 @@ int main() {
             {
                 tau = num / den;
             }
-
             #pragma omp barrier
 
             #pragma omp for schedule(static)
@@ -134,10 +122,9 @@ int main() {
     }
 
     clock_gettime(CLOCK_MONOTONIC, &t1);
-    double elapsed = seconds_since(t0, t1);
+    const double elapsed = seconds_since(t0, t1);
 
     cout << "Final rel: " << rel << "\n";
     cout << "Time: " << elapsed << " sec\n";
-
     return 0;
 }
