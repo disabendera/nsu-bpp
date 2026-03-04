@@ -37,16 +37,30 @@ int main() {
     int iter = 0;
     double rel = 0.0;
 
-    #pragma omp parallel default(none) shared(x,b,Ax,y,Ay,iter,rel,cout) firstprivate(N,eps,maxIter,bNorm)
+    double sumx = 0.0;
+    double sumy = 0.0;
+    double yNormSq = 0.0;
+    double num = 0.0;
+    double den = 0.0;
+    double tau = 0.0;
+
+    #pragma omp parallel default(none) shared(x,b,Ax,y,Ay,iter,rel,cout,sumx,sumy,yNormSq,num,den,tau) firstprivate(N,eps,maxIter,bNorm)
     {
         for (int k = 0; k < maxIter; ++k) {
+            #pragma omp single
+            {
+                sumx = 0.0;
+            }
+            #pragma omp barrier
+
+            #pragma omp for reduction(+:sumx) schedule(static)
+            for (int i = 0; i < N; ++i) {
+                sumx += x[i];
+            }
+
             #pragma omp for schedule(static)
             for (int i = 0; i < N; ++i) {
-                double sum = 0.0;
-                for (int j = 0; j < N; ++j) {
-                    sum += A_ij(i, j) * x[j];
-                }
-                Ax[i] = sum;
+                Ax[i] = sumx + x[i];
             }
 
             #pragma omp for schedule(static)
@@ -54,39 +68,55 @@ int main() {
                 y[i] = Ax[i] - b[i];
             }
 
-            double yNormSqLocal = 0.0;
-            #pragma omp for reduction(+:yNormSqLocal) schedule(static)
+            #pragma omp single
+            {
+                yNormSq = 0.0;
+            }
+            #pragma omp barrier
+
+            #pragma omp for reduction(+:yNormSq) schedule(static)
             for (int i = 0; i < N; ++i) {
-                yNormSqLocal += y[i] * y[i];
+                yNormSq += y[i] * y[i];
             }
 
             #pragma omp single
             {
-                rel = sqrt(yNormSqLocal) / bNorm;
+                rel = sqrt(yNormSq) / bNorm;
                 iter = k;
             }
 
             #pragma omp barrier
             if (rel < eps) break;
 
-            #pragma omp for schedule(static)
+            #pragma omp single
+            {
+                sumy = 0.0;
+            }
+            #pragma omp barrier
+
+            #pragma omp for reduction(+:sumy) schedule(static)
             for (int i = 0; i < N; ++i) {
-                double sum = 0.0;
-                for (int j = 0; j < N; ++j) {
-                    sum += A_ij(i, j) * y[j];
-                }
-                Ay[i] = sum;
+                sumy += y[i];
             }
 
-            double num = 0.0;
-            double den = 0.0;
+            #pragma omp for schedule(static)
+            for (int i = 0; i < N; ++i) {
+                Ay[i] = sumy + y[i];
+            }
+
+            #pragma omp single
+            {
+                num = 0.0;
+                den = 0.0;
+            }
+            #pragma omp barrier
+
             #pragma omp for reduction(+:num,den) schedule(static)
             for (int i = 0; i < N; ++i) {
                 num += y[i] * Ay[i];
                 den += Ay[i] * Ay[i];
             }
 
-            double tau = 0.0;
             #pragma omp single
             {
                 tau = num / den;

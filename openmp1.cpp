@@ -13,13 +13,15 @@ static inline double A_ij(int i, int j) {
 static void mat_vec_mul(int N, const vector<double>& x, vector<double>& y) {
     y.assign(N, 0.0);
 
+    double sumx = 0.0;
+    #pragma omp parallel for reduction(+:sumx) schedule(static)
+    for (int i = 0; i < N; ++i) {
+        sumx += x[i];
+    }
+
     #pragma omp parallel for schedule(static)
     for (int i = 0; i < N; ++i) {
-        double sum = 0.0;
-        for (int j = 0; j < N; ++j) {
-            sum += A_ij(i, j) * x[j];
-        }
-        y[i] = sum;
+        y[i] = sumx + x[i];
     }
 }
 
@@ -50,9 +52,10 @@ int main() {
 
     vector<double> x(N, 0.0);
     vector<double> b(N, (double)(N + 1));
-    const double bNorm = norm2(b);
 
-    vector<double> Ax, y, Ay;
+    double bNorm = norm2(b);
+
+    vector<double> Ax(N), y(N), Ay(N);
 
     timespec t0{}, t1{};
     clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -60,16 +63,16 @@ int main() {
     int iter = 0;
     double rel = 0.0;
 
-    for (iter = 0; iter < maxIter; ++iter) {
+    for (int k = 0; k < maxIter; ++k) {
         mat_vec_mul(N, x, Ax);
 
-        y.resize(N);
         #pragma omp parallel for schedule(static)
         for (int i = 0; i < N; ++i) {
             y[i] = Ax[i] - b[i];
         }
 
         rel = norm2(y) / bNorm;
+        iter = k;
         if (rel < eps) break;
 
         mat_vec_mul(N, y, Ay);
