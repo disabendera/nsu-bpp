@@ -50,7 +50,7 @@ int main() {
         firstprivate(N,eps,maxIter,bNorm)
     {
         for (int k = 0; k < maxIter; ++k) {
-            #pragma omp for schedule(static)
+            #pragma omp for schedule(runtime)
             for (int i = 0; i < N; ++i) {
                 double s = 0.0;
                 for (int j = 0; j < N; ++j) {
@@ -59,7 +59,7 @@ int main() {
                 Ax[i] = s;
             }
 
-            #pragma omp for schedule(static)
+            #pragma omp for schedule(runtime)
             for (int i = 0; i < N; ++i) {
                 y[i] = Ax[i] - b[i];
             }
@@ -84,7 +84,7 @@ int main() {
             #pragma omp barrier
             if (stop) break;
 
-            #pragma omp for schedule(static)
+            #pragma omp for schedule(runtime)
             for (int i = 0; i < N; ++i) {
                 double s = 0.0;
                 for (int j = 0; j < N; ++j) {
@@ -112,7 +112,7 @@ int main() {
             }
             #pragma omp barrier
 
-            #pragma omp for schedule(static)
+            #pragma omp for schedule(runtime)
             for (int i = 0; i < N; ++i) {
                 x[i] -= tau * y[i];
             }
