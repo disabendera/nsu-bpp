@@ -11,4 +11,4 @@ echo "MPI_NP=$MPI_NP"
 cat $PBS_NODEFILE
 echo
 
-mpirun -machinefile $PBS_NODEFILE -np $MPI_NP ./lab4_mpe 330 330 330 1e-8
+mpirun -machinefile $PBS_NODEFILE -np $MPI_NP ./lab5 5 40 50000
